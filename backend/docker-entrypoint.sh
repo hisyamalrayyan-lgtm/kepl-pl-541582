@@ -1,9 +1,9 @@
 #!/bin/sh
 set -e
 
-# Pastikan file database/cache siap
-mkdir -p storage/framework/{cache,sessions,views} bootstrap/cache
-chmod -R 775 storage bootstrap/cache
+# Pastikan file database/cache siap (aman untuk user non-root)
+mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views bootstrap/cache 2>/dev/null || true
+chmod -R 775 storage bootstrap/cache 2>/dev/null || true
 
 # Tunggu database siap jika menggunakan MySQL/MariaDB
 if [ "$DB_CONNECTION" = "mysql" ]; then

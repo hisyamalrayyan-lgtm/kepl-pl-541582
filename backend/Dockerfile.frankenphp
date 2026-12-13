@@ -1,10 +1,9 @@
 # syntax=docker/dockerfile:1
 
 # ================================================================
-# STAGE 1 — builder
-# Kompilasi dependensi PHP menggunakan Composer
+# STAGE 1 — builder (pinned digest)
 # ================================================================
-FROM composer:2.8 AS vendor
+FROM composer:2.8@sha256:5248900ab8b5f7f880c2d62180e40960cd87f60149ec9a1abfd62ac72a02577c AS vendor
 
 WORKDIR /app
 
@@ -14,22 +13,23 @@ RUN composer install \
     --no-scripts \
     --no-autoloader \
     --no-interaction \
-    --prefer-dist
+    --prefer-dist \
+    --ignore-platform-req=ext-redis
 
 COPY . .
 RUN composer dump-autoload --optimize --no-dev
 
 # ================================================================
-# STAGE 2 — runtime FrankenPHP (Soal 7 Bonus +10 Pts)
-# Menggunakan explicit version tag: 1.4.4-php8.4-alpine (bukan latest)
-# Menggantikan php artisan serve / PHP-FPM+Nginx dengan FrankenPHP Caddy
+# STAGE 2 — hardened runtime FrankenPHP (pinned digest, non-root)
 # ================================================================
-FROM dunglas/frankenphp:1.4.4-php8.4-alpine AS runtime
+FROM dunglas/frankenphp:1.4.4-php8.4-alpine@sha256:d2b19afd98280e149fcf20d2c273c7be3e4561116de7d3209a537f95aea5e104 AS runtime
 
-# Install curl untuk healthcheck probe dan utility
-RUN apk add --no-cache curl
+# Upgrade OS packages untuk menambal CVE Alpine + install curl & libcap
+RUN apk upgrade --no-cache \
+    && apk add --no-cache curl libcap \
+    && setcap -r /usr/local/bin/frankenphp || true
 
-# Install ekstensi yang dibutuhkan Laravel (pdo_mysql, pcntl, bcmath, zip)
+# Install ekstensi PHP yang dibutuhkan Laravel
 RUN install-php-extensions \
     pdo_mysql \
     pcntl \
@@ -38,22 +38,31 @@ RUN install-php-extensions \
     intl \
     opcache
 
+# Buat user non-root khusus aplikasi
+RUN addgroup -S appgroup && adduser -S -G appgroup appuser
+
 WORKDIR /app
 
-# Salin source code dan vendor dari builder
-COPY --from=vendor /app .
+# Salin source code dan vendor dari builder dengan kepemilikan non-root
+COPY --from=vendor --chown=appuser:appgroup /app .
 
-# Salin script entrypoint untuk migrasi otomatis saat startup
-COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+# Salin script entrypoint
+COPY --chown=appuser:appgroup docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh \
+    && mkdir -p /app/storage/framework/cache /app/storage/framework/sessions /app/storage/framework/views /app/bootstrap/cache /tmp/caddy-config /tmp/caddy-data \
+    && chown -R appuser:appgroup /app/storage /app/bootstrap/cache /tmp/caddy-config /tmp/caddy-data \
+    && chmod -R 775 /app/storage /app/bootstrap/cache
 
-# Set permission storage dan bootstrap/cache
-RUN chown -R www-data:www-data storage bootstrap/cache \
-    && chmod -R 775 storage bootstrap/cache
+ENV SERVER_NAME=":8000" \
+    XDG_CONFIG_HOME="/tmp/caddy-config" \
+    XDG_DATA_HOME="/tmp/caddy-data"
 
-# Port default FrankenPHP di dalam container
-ENV SERVER_NAME=":8000"
 EXPOSE 8000
+
+USER appuser
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:8000/health || exit 1
 
 ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["frankenphp", "run", "--config", "/etc/caddy/Caddyfile"]
