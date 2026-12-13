@@ -1,7 +1,7 @@
 import axios from 'axios'
 
 // Alamat API diambil dari variabel lingkungan VITE_API_URL (tidak ditulis mati di komponen)
-const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+const apiUrl = import.meta.env.VITE_API_URL ?? ''
 
 const apiClient = axios.create({
   baseURL: apiUrl,
