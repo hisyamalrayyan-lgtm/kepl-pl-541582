@@ -19,7 +19,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
 
-    // Produk CRUD (UTS Resource - Baru & Berbeda dari tugas sebelumnya)
+    // Produk CRUD (UTS Resource + Fitur SKU & Promo Aktif)
+    Route::get('/produk/promo', [ProdukController::class, 'promo']);
+    Route::get('/produks/promo', [ProdukController::class, 'promo']);
     Route::apiResource('produk', ProdukController::class);
     Route::apiResource('produks', ProdukController::class);
 

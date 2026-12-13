@@ -6,6 +6,7 @@ use App\Models\Produk;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 class ProdukController extends Controller
 {
@@ -15,6 +16,36 @@ class ProdukController extends Controller
     private function resolveActor(Request $request): string
     {
         return $request->user() ? ('user_id:' . $request->user()->id) : ('ip:' . $request->ip());
+    }
+
+    /**
+     * Normalisasi kode SKU: trim spasi dan ubah ke huruf kapital (null jika kosong).
+     */
+    private function normalizeSku(mixed $sku): ?string
+    {
+        if ($sku === null) {
+            return null;
+        }
+        $trimmed = trim((string) $sku);
+
+        return $trimmed === '' ? null : strtoupper($trimmed);
+    }
+
+    /**
+     * Daftar produk promo aktif (diskon_persen > 0 dan stok > 0), urut diskon terbesar.
+     */
+    public function promo(Request $request)
+    {
+        $produks = Produk::where('diskon_persen', '>', 0)
+            ->where('stok', '>', 0)
+            ->orderByDesc('diskon_persen')
+            ->get();
+
+        return response()->json([
+            'status'  => 'success',
+            'message' => 'Daftar produk promo aktif berhasil diambil',
+            'data'    => $produks,
+        ], 200);
     }
 
     /**
@@ -52,14 +83,34 @@ class ProdukController extends Controller
     {
         $actor = $this->resolveActor($request);
 
+        $input = $request->all();
+        if (array_key_exists('sku', $input)) {
+            $input['sku'] = $this->normalizeSku($input['sku']);
+        }
+        if (!array_key_exists('diskon_persen', $input) || $input['diskon_persen'] === null || $input['diskon_persen'] === '') {
+            $input['diskon_persen'] = 0;
+        }
+
         // 1. Validasi Input
-        $validator = Validator::make($request->all(), [
-            'nama'      => 'required|string|max:255',
-            'kategori'  => 'required|string|max:100',
-            'harga'     => 'required|numeric|min:0',
-            'stok'      => 'required|integer|min:0',
-            'deskripsi' => 'nullable|string',
+        $validator = Validator::make($input, [
+            'sku'           => ['nullable', 'string', 'max:32', Rule::unique('produks', 'sku')],
+            'nama'          => 'required|string|max:255',
+            'kategori'      => 'required|string|max:100',
+            'harga'         => 'required|numeric|min:0',
+            'stok'          => 'required|integer|min:0',
+            'diskon_persen' => 'integer|min:0|max:80',
+            'deskripsi'     => 'nullable|string',
+        ], [
+            'sku.unique'        => 'Kode SKU sudah terdaftar pada produk lain.',
+            'diskon_persen.max' => 'Diskon promo maksimal adalah 80%.',
+            'diskon_persen.min' => 'Diskon promo tidak boleh bernilai negatif.',
         ]);
+
+        $validator->after(function ($v) use ($input) {
+            if (is_numeric($input['stok'] ?? null) && (int) $input['stok'] === 0 && is_numeric($input['diskon_persen'] ?? null) && (int) $input['diskon_persen'] > 0) {
+                $v->errors()->add('diskon_persen', 'Produk dengan stok 0 tidak boleh diberi diskon promo.');
+            }
+        });
 
         // LOG 2 (WARNING): Validasi Gagal
         if ($validator->fails()) {
@@ -130,13 +181,37 @@ class ProdukController extends Controller
     {
         $actor = $this->resolveActor($request);
 
-        $validator = Validator::make($request->all(), [
-            'nama'      => 'sometimes|required|string|max:255',
-            'kategori'  => 'sometimes|required|string|max:100',
-            'harga'     => 'sometimes|required|numeric|min:0',
-            'stok'      => 'sometimes|required|integer|min:0',
-            'deskripsi' => 'nullable|string',
+        $input = $request->all();
+        if (array_key_exists('sku', $input)) {
+            $input['sku'] = $this->normalizeSku($input['sku']);
+        }
+
+        $validator = Validator::make($input, [
+            'sku'           => ['nullable', 'string', 'max:32', Rule::unique('produks', 'sku')->ignore($produk->id)],
+            'nama'          => 'sometimes|required|string|max:255',
+            'kategori'      => 'sometimes|required|string|max:100',
+            'harga'         => 'sometimes|required|numeric|min:0',
+            'stok'          => 'sometimes|required|integer|min:0',
+            'diskon_persen' => 'sometimes|integer|min:0|max:80',
+            'deskripsi'     => 'nullable|string',
+        ], [
+            'sku.unique'        => 'Kode SKU sudah terdaftar pada produk lain.',
+            'diskon_persen.max' => 'Diskon promo maksimal adalah 80%.',
+            'diskon_persen.min' => 'Diskon promo tidak boleh bernilai negatif.',
         ]);
+
+        $validator->after(function ($v) use ($input, $produk) {
+            $effectiveStok = array_key_exists('stok', $input) && is_numeric($input['stok'])
+                ? (int) $input['stok']
+                : (int) $produk->stok;
+            $effectiveDiskon = array_key_exists('diskon_persen', $input) && is_numeric($input['diskon_persen'])
+                ? (int) $input['diskon_persen']
+                : (int) ($produk->diskon_persen ?? 0);
+
+            if ($effectiveStok === 0 && $effectiveDiskon > 0) {
+                $v->errors()->add('diskon_persen', 'Produk dengan stok 0 tidak boleh diberi diskon promo.');
+            }
+        });
 
         if ($validator->fails()) {
             Log::warning('Validasi pembaruan produk gagal', [
