@@ -1,0 +1,56 @@
+name: Security Scan (Trivy)
+
+on:
+  push:
+    branches: [main, dev, 'feat/**']
+  pull_request:
+    branches: [main, dev]
+  schedule:
+    - cron: '0 2 * * 1'
+  workflow_dispatch:
+
+jobs:
+  trivy-fs-and-images:
+    name: Trivy FS (Vuln, Secret, Misconfig) & Container Images
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Scan repository filesystem (vuln, secret, misconfig)
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/src" \
+            aquasec/trivy:0.58.1 fs \
+            --scanners vuln,secret,misconfig \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --exit-code 1 \
+            --skip-dirs backend/vendor,frontend/node_modules,bukti \
+            /src
+
+      - name: Build backend & frontend images
+        run: |
+          docker build -t kepl-541582-backend:ci -f backend/Dockerfile.frankenphp backend
+          docker build -t kepl-541582-frontend:ci -f frontend/Dockerfile frontend
+
+      - name: Scan backend image (HIGH/CRITICAL, fixed only)
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:0.58.1 image \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --exit-code 1 \
+            kepl-541582-backend:ci
+
+      - name: Scan frontend image (HIGH/CRITICAL, fixed only)
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:0.58.1 image \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --exit-code 1 \
+            kepl-541582-frontend:ci

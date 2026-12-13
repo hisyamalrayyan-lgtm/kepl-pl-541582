@@ -1,20 +1,18 @@
 services:
   # ================================================================
-  # SERVICE 1: Basis Data (MySQL / MariaDB)
+  # SERVICE 1: Basis Data (MariaDB 11.4 — internal only, tanpa port host)
   # ================================================================
   db:
     image: mariadb:11.4
     container_name: uts-db
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootsecret}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD harus diisi di .env}
       MYSQL_DATABASE: ${DB_DATABASE:-uts_db}
       MYSQL_USER: ${DB_USERNAME:-uts_user}
-      MYSQL_PASSWORD: ${DB_PASSWORD:-uts_password}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD harus diisi di .env}
     volumes:
       - db_data:/var/lib/mysql
-    ports:
-      - "3306:3306"
     networks:
       - uts-network
     logging:
@@ -30,7 +28,7 @@ services:
       start_period: 15s
 
   # ================================================================
-  # SERVICE 2: Backend Laravel (FrankenPHP) — P10 Logging & Healthcheck
+  # SERVICE 2: Backend Laravel (FrankenPHP non-root — internal only)
   # ================================================================
   backend:
     build:
@@ -41,19 +39,17 @@ services:
     environment:
       APP_NAME: "UTS-KEPL-Produk"
       APP_ENV: ${APP_ENV:-production}
-      APP_KEY: ${APP_KEY:-base64:4D5jC3Zk9w0LgK8vY1sH7mE4rQ9uP2aO5iN7tX6wV8=}
+      APP_KEY: ${APP_KEY:?APP_KEY harus diisi di .env}
       APP_DEBUG: ${APP_DEBUG:-false}
-      APP_URL: http://localhost:8000
+      APP_URL: ${APP_URL:-http://localhost:3000}
       LOG_CHANNEL: stdout
       DB_CONNECTION: mysql
       DB_HOST: db
       DB_PORT: 3306
       DB_DATABASE: ${DB_DATABASE:-uts_db}
       DB_USERNAME: ${DB_USERNAME:-uts_user}
-      DB_PASSWORD: ${DB_PASSWORD:-uts_password}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD harus diisi di .env}
       SERVER_NAME: ":8000"
-    ports:
-      - "8000:8000"
     volumes:
       - backend_storage:/app/storage
     depends_on:
@@ -67,14 +63,14 @@ services:
         max-size: "10m"
         max-file: "3"
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 3
       start_period: 10s
 
   # ================================================================
-  # SERVICE 3: Frontend Vue 3 + Nginx
+  # SERVICE 3: Frontend Vue 3 + Nginx Unprivileged (satu-satunya port publik)
   # ================================================================
   frontend:
     build:
@@ -83,7 +79,7 @@ services:
     container_name: uts-frontend
     restart: unless-stopped
     ports:
-      - "3000:80"
+      - "3000:8080"
     depends_on:
       backend:
         condition: service_healthy
@@ -95,24 +91,18 @@ services:
         max-size: "10m"
         max-file: "3"
     healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:80 || exit 1"]
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080 || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 3
       start_period: 5s
 
-# ================================================================
-# VOLUMES: Named volume untuk persistensi data
-# ================================================================
 volumes:
   db_data:
     name: uts_db_data
   backend_storage:
     name: uts_backend_storage
 
-# ================================================================
-# NETWORKS: Bridge network untuk komunikasi antar-service
-# ================================================================
 networks:
   uts-network:
     name: uts-network

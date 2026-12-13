@@ -96,10 +96,6 @@
           {{ isRegister ? 'Login di sini' : 'Daftar akun baru' }}
         </button>
       </div>
-
-      <div class="demo-credentials">
-        <small>💡 <strong>Default Credential:</strong> hisyam@example.com / password123</small>
-      </div>
     </div>
   </div>
 </template>
@@ -117,8 +113,8 @@ const successMessage = ref('')
 
 const form = reactive({
   name: '',
-  email: 'hisyam@example.com',
-  password: 'password123',
+  email: '',
+  password: '',
   password_confirmation: '',
 })
 
