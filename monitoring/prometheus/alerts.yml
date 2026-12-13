@@ -1,0 +1,24 @@
+groups:
+  - name: katalog_produk_alerts
+    rules:
+      - alert: ProdukApiMati
+        expr: up{job="aplikasi"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: katalog-produk-backend
+        annotations:
+          summary: "Layanan API Katalog Produk (backend:8000) tidak merespons (DOWN)"
+          description: "Target Prometheus job=aplikasi gagal di-scrape selama lebih dari 2 menit."
+          action: "Jalankan 'docker compose -f docker-compose.yml -f compose.monitoring.yaml ps' dan 'docker compose logs --tail=50 backend' untuk memeriksa status kontainer backend."
+
+      - alert: ErrorRateProdukTinggi
+        expr: (sum(rate(http_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 0.001)) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          service: katalog-produk-backend
+        annotations:
+          summary: "Rasio galat HTTP 5xx API Katalog Produk melebihi 5%"
+          description: "Lebih dari 5% permintaan HTTP ke API Katalog Produk menghasilkan kode status 5xx dalam 5 menit terakhir."
+          action: "Jalankan 'docker compose logs --tail=100 backend' dan uji endpoint /health untuk memeriksa koneksi MariaDB serta Redis."
