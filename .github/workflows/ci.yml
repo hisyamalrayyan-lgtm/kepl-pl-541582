@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - dev
+      - 'feat/**'
       - 'feature/**'
   pull_request:
     branches:
@@ -14,8 +15,8 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  BACKEND_IMAGE: ghcr.io/${{ github.repository_owner }}/uts-pl-541582-backend
-  FRONTEND_IMAGE: ghcr.io/${{ github.repository_owner }}/uts-pl-541582-frontend
+  BACKEND_IMAGE: ghcr.io/${{ github.repository_owner }}/${{ github.event.repository.name }}-backend
+  FRONTEND_IMAGE: ghcr.io/${{ github.repository_owner }}/${{ github.event.repository.name }}-frontend
 
 jobs:
   # ============================================================

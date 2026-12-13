@@ -1,0 +1,111 @@
+x-monitoring-logging: &monitoring-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  redis:
+    image: redis:7.4-alpine
+    container_name: uts-redis-metrics
+    restart: unless-stopped
+    logging: *monitoring-logging
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    networks:
+      - uts-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  backend:
+    environment:
+      PROMETHEUS_REDIS_HOST: redis
+      PROMETHEUS_REDIS_PORT: 6379
+    ports: !reset []
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: uts-prometheus
+    restart: unless-stopped
+    logging: *monitoring-logging
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+      - "--web.enable-lifecycle"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prom-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks:
+      - uts-network
+    depends_on:
+      - backend
+      - cadvisor
+      - node-exporter
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    container_name: uts-grafana
+    restart: unless-stopped
+    logging: *monitoring-logging
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASS:?Set GRAFANA_PASS di berkas .env terlebih dahulu}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3100:3000"
+    networks:
+      - uts-network
+    depends_on:
+      - prometheus
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    container_name: uts-cadvisor
+    restart: unless-stopped
+    logging: *monitoring-logging
+    privileged: true
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    networks:
+      - uts-network
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.1
+    container_name: uts-node-exporter
+    restart: unless-stopped
+    logging: *monitoring-logging
+    command:
+      - "--path.procfs=/host/proc"
+      - "--path.sysfs=/host/sys"
+      - "--path.rootfs=/rootfs"
+      - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)"
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    networks:
+      - uts-network
+
+volumes:
+  prom-data:
+  grafana-data:

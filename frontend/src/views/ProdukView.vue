@@ -42,8 +42,17 @@
           class="form-control"
         >
       </div>
-      <div class="stats-badge">
-        Total Produk: <strong>{{ filteredProduks.length }}</strong>
+      <div class="toolbar-actions">
+        <button
+          class="btn"
+          :class="promoOnly ? 'btn-primary' : 'btn-secondary'"
+          @click="togglePromoFilter"
+        >
+          {{ promoOnly ? '🏷️ Menampilkan Promo Aktif' : '🏷️ Filter Promo Aktif' }}
+        </button>
+        <div class="stats-badge">
+          Total Produk: <strong>{{ filteredProduks.length }}</strong>
+        </div>
       </div>
     </div>
 
@@ -77,12 +86,12 @@
       <table class="data-table">
         <thead>
           <tr>
-            <th style="width: 60px;">
-              ID
+            <th style="width: 110px;">
+              SKU
             </th>
             <th>Nama Produk</th>
             <th>Kategori</th>
-            <th>Harga (Rp)</th>
+            <th>Harga &amp; Promo</th>
             <th>Stok</th>
             <th>Deskripsi</th>
             <th style="width: 140px; text-align: center;">
@@ -96,7 +105,8 @@
             :key="item.id"
           >
             <td class="text-muted">
-              #{{ item.id }}
+              <span v-if="item.sku" class="badge badge-sku">{{ item.sku }}</span>
+              <span v-else>#{{ item.id }}</span>
             </td>
             <td class="font-bold">
               {{ item.nama }}
@@ -105,7 +115,12 @@
               <span class="badge badge-category">{{ item.kategori }}</span>
             </td>
             <td class="font-bold text-success">
-              {{ formatCurrency(item.harga) }}
+              <div v-if="item.diskon_persen > 0">
+                <span class="price-strike">{{ formatCurrency(item.harga) }}</span>
+                <span class="badge badge-promo">-{{ item.diskon_persen }}%</span>
+                <div>{{ formatCurrency(item.harga_akhir ?? item.harga) }}</div>
+              </div>
+              <span v-else>{{ formatCurrency(item.harga) }}</span>
             </td>
             <td>
               <span
@@ -210,6 +225,28 @@
               </div>
             </div>
 
+            <div class="form-row">
+              <div class="form-group col-half">
+                <label>Kode SKU (Unik)</label>
+                <input
+                  v-model="formData.sku"
+                  type="text"
+                  maxlength="32"
+                  placeholder="Contoh: KB-MECH-01"
+                  class="form-control"
+                >
+              </div>
+              <div class="form-group col-half">
+                <label>Diskon Promo (0–80%)</label>
+                <input
+                  v-model.number="formData.diskon_persen"
+                  type="number"
+                  placeholder="0"
+                  class="form-control"
+                >
+              </div>
+            </div>
+
             <div class="form-group">
               <label>Harga Satuan (Rp) <span class="required">*</span></label>
               <input
@@ -272,12 +309,15 @@ const validationErrors = ref([])
 const showModal = ref(false)
 const modalMode = ref('create') // 'create' | 'edit'
 const selectedId = ref(null)
+const promoOnly = ref(false)
 
 const formData = reactive({
+  sku: '',
   nama: '',
   kategori: '',
   harga: 0,
   stok: 0,
+  diskon_persen: 0,
   deskripsi: '',
 })
 
@@ -301,12 +341,13 @@ const filteredProduks = computed(() => {
   )
 })
 
-// Mengambil seluruh produk dari RESTful API via Axios (Soal 2b)
+// Mengambil seluruh produk atau hanya produk promo aktif via Axios
 const fetchProduks = async () => {
   loading.value = true
   errorMessage.value = ''
   try {
-    const res = await apiClient.get('/api/produk')
+    const endpoint = promoOnly.value ? '/api/produk/promo' : '/api/produk'
+    const res = await apiClient.get(endpoint)
     produks.value = res.data.data || []
   } catch (err) {
     errorMessage.value = 'Gagal memuat data produk: ' + (err.response?.data?.message || err.message)
@@ -315,23 +356,32 @@ const fetchProduks = async () => {
   }
 }
 
+const togglePromoFilter = () => {
+  promoOnly.value = !promoOnly.value
+  fetchProduks()
+}
+
 // Buka Modal
 const openModal = (mode, item = null) => {
   modalMode.value = mode
   validationErrors.value = []
   if (mode === 'edit' && item) {
     selectedId.value = item.id
+    formData.sku = item.sku || ''
     formData.nama = item.nama
     formData.kategori = item.kategori
     formData.harga = Number(item.harga)
     formData.stok = Number(item.stok)
+    formData.diskon_persen = Number(item.diskon_persen || 0)
     formData.deskripsi = item.deskripsi || ''
   } else {
     selectedId.value = null
+    formData.sku = ''
     formData.nama = ''
     formData.kategori = ''
     formData.harga = 0
     formData.stok = 0
+    formData.diskon_persen = 0
     formData.deskripsi = ''
   }
   showModal.value = true
@@ -429,6 +479,31 @@ onMounted(() => {
 .search-box {
   flex: 1;
   max-width: 400px;
+}
+
+.toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.badge-sku {
+  background-color: #f3f4f6;
+  color: #374151;
+  font-family: monospace;
+}
+
+.badge-promo {
+  background-color: #fef3c7;
+  color: #b45309;
+  margin-left: 6px;
+}
+
+.price-strike {
+  text-decoration: line-through;
+  color: #9ca3af;
+  font-size: 0.8rem;
+  font-weight: 400;
 }
 
 .stats-badge {

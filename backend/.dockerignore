@@ -1,31 +1,16 @@
-# Wajib (sesuai tugas)
-node_modules
-vendor
 .git
+.gitignore
 .env
-
-# Variasi file env lain, tapi tetap sertakan contohnya
 .env.*
-!.env.example
-
-# Frontend Vue tidak dibutuhkan image Laravel
-frontend
-
-# Artefak & cache lokal
-database/database.sqlite
+vendor/
+node_modules/
+tests/
+phpunit.xml
 storage/logs/*
-storage/framework/cache/data/*
+storage/framework/cache/*
 storage/framework/sessions/*
 storage/framework/views/*
-bootstrap/cache/*.php
-public/build
-public/hot
-*.log
-
-# File yang tidak perlu ada di image
-.github
-tests
-*.tex
 *.md
-Dockerfile
-.dockerignore
+Dockerfile*
+docker-compose*.yml
+compose*.yaml

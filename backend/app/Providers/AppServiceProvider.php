@@ -2,21 +2,18 @@
 
 namespace App\Providers;
 
+use App\Services\ProdukMetricsRegistry;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
-    /**
-     * Register any application services.
-     */
     public function register(): void
     {
-        //
+        $this->app->singleton(ProdukMetricsRegistry::class, function (): ProdukMetricsRegistry {
+            return new ProdukMetricsRegistry();
+        });
     }
 
-    /**
-     * Bootstrap any application services.
-     */
     public function boot(): void
     {
         //

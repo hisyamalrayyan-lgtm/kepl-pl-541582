@@ -22,10 +22,12 @@ class Produk extends Model
      * @var list<string>
      */
     protected $fillable = [
+        'sku',
         'nama',
         'kategori',
         'harga',
         'stok',
+        'diskon_persen',
         'deskripsi',
     ];
 
@@ -37,5 +39,23 @@ class Produk extends Model
     protected $casts = [
         'harga' => 'decimal:2',
         'stok' => 'integer',
+        'diskon_persen' => 'integer',
     ];
+
+    /**
+     * The accessors to append to the model's array form.
+     *
+     * @var list<string>
+     */
+    protected $appends = [
+        'harga_akhir',
+    ];
+
+    public function getHargaAkhirAttribute(): float
+    {
+        $harga = (float) $this->harga;
+        $diskon = (int) ($this->diskon_persen ?? 0);
+
+        return round($harga * (100 - $diskon) / 100, 2);
+    }
 }

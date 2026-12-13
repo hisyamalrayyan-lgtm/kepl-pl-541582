@@ -1,45 +1,32 @@
 # syntax=docker/dockerfile:1
 
-# ================================================================
-# STAGE 1 — builder
-# Install dependencies dan build static files Vue menggunakan Node.js
-# ================================================================
-FROM node:20.19-alpine AS builder
+FROM node:20.19-alpine@sha256:658d0f63e501824d6c23e06d4bb95c71e7d704537c9d9272f488ac03a370d448 AS builder
 
 WORKDIR /app
 
-# Salin manifest DAHULU agar layer npm install ter-cache
+ARG VITE_API_URL=
+ENV VITE_API_URL=${VITE_API_URL}
+
 COPY package.json package-lock.json ./
 RUN npm ci --prefer-offline
 
-# Salin seluruh source code, lalu build untuk production
 COPY . .
 RUN npm run build
 
-# ================================================================
-# STAGE 2 — runtime
-# Hanya berisi Nginx + hasil build (dist/).
-# node_modules TIDAK masuk ke image final.
-# ================================================================
-FROM nginx:1.27-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
 
-# Salin hasil build dari stage builder ke folder html Nginx
-COPY --from=builder /app/dist /usr/share/nginx/html
+USER root
+RUN apk upgrade --no-cache \
+    && rm -rf /var/cache/apk/*
 
-# Konfigurasi Nginx untuk Vue Router (SPA history mode)
-RUN echo 'server { \
-    listen 80; \
-    listen [::]:80; \
-    root /usr/share/nginx/html; \
-    index index.html; \
-    location / { \
-        try_files $uri $uri/ /index.html; \
-    } \
-}' > /etc/nginx/conf.d/default.conf
+COPY --from=builder --chown=nginx:nginx /app/dist /usr/share/nginx/html
+COPY --chown=nginx:nginx nginx.conf /etc/nginx/conf.d/default.conf
 
-EXPOSE 80
+USER nginx
+
+EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD wget -q --spider http://127.0.0.1:80 || exit 1
+    CMD wget -q --spider http://127.0.0.1:8080 || exit 1
 
 CMD ["nginx", "-g", "daemon off;"]

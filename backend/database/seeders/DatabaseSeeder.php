@@ -10,17 +10,22 @@ class DatabaseSeeder extends Seeder
 {
     /**
      * Seed the application's database.
+     * Kredensial admin hanya dibuat jika SEED_ADMIN_EMAIL dan SEED_ADMIN_PASSWORD diset melalui environment.
      */
     public function run(): void
     {
-        // Buat user default untuk login/testing tanpa memicu factory segfault
-        User::firstOrCreate(
-            ['email' => 'admin@kepl.test'],
-            [
-                'name' => 'Admin KEPL',
-                'password' => Hash::make('password123'),
-            ]
-        );
+        $adminEmail = env('SEED_ADMIN_EMAIL');
+        $adminPassword = env('SEED_ADMIN_PASSWORD');
+
+        if (!empty($adminEmail) && !empty($adminPassword)) {
+            User::firstOrCreate(
+                ['email' => $adminEmail],
+                [
+                    'name' => env('SEED_ADMIN_NAME', 'Admin KEPL'),
+                    'password' => Hash::make($adminPassword),
+                ]
+            );
+        }
 
         $this->call([
             TugasSeeder::class,
