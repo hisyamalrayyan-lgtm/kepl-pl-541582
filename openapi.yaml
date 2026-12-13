@@ -1,0 +1,213 @@
+openapi: 3.0.3
+info:
+  title: Katalog Produk & Inventaris API (kepl-pl-541582)
+  version: 1.1.0
+  description: >
+    Kontrak OpenAPI untuk fitur Kode SKU Unik (`sku`) dan Diskon Promo Terkendali (`diskon_persen`)
+    serta kalkulasi `harga_akhir` pada Katalog Produk.
+servers:
+  - url: http://localhost:3000
+    description: Nginx Reverse Proxy (Docker Compose)
+security:
+  - bearerAuth: []
+paths:
+  /api/produk:
+    get:
+      summary: Ambil daftar seluruh produk beserta harga_akhir
+      responses:
+        '200':
+          description: Daftar produk berhasil diambil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProdukListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      summary: Tambah produk baru dengan SKU unik dan diskon terkendali
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProdukPayload'
+      responses:
+        '201':
+          description: Produk berhasil dibuat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProdukSingleResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/produk/promo:
+    get:
+      summary: Ambil daftar produk promo aktif (diskon_persen > 0 dan stok > 0)
+      description: Mengembalikan hanya produk berdiskon yang masih memiliki stok, terurut dari diskon terbesar.
+      responses:
+        '200':
+          description: Daftar produk promo berhasil diambil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProdukListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/produk/{produk}:
+    parameters:
+      - name: produk
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      summary: Ambil detail satu produk
+      responses:
+        '200':
+          description: Detail produk berhasil diambil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProdukSingleResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      summary: Perbarui produk (memvalidasi keunikan SKU dan aturan diskon saat stok 0)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProdukPayload'
+      responses:
+        '200':
+          description: Produk berhasil diperbarui
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProdukSingleResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    delete:
+      summary: Hapus produk
+      responses:
+        '200':
+          description: Produk berhasil dihapus
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: SanctumToken
+  schemas:
+    ProdukPayload:
+      type: object
+      required: [nama, kategori, harga, stok]
+      properties:
+        sku:
+          type: string
+          nullable: true
+          maxLength: 32
+          example: KB-MECH-01
+          description: Otomatis di-trim dan diubah ke huruf kapital; wajib unik.
+        nama:
+          type: string
+          maxLength: 255
+          example: Keyboard Mechanical TKL
+        kategori:
+          type: string
+          maxLength: 100
+          example: Aksesoris
+        harga:
+          type: number
+          minimum: 0
+          example: 650000
+        stok:
+          type: integer
+          minimum: 0
+          example: 12
+        diskon_persen:
+          type: integer
+          minimum: 0
+          maximum: 80
+          default: 0
+          example: 20
+          description: Ditolak 422 jika > 80, < 0, atau > 0 saat stok == 0.
+        deskripsi:
+          type: string
+          nullable: true
+    Produk:
+      allOf:
+        - $ref: '#/components/schemas/ProdukPayload'
+        - type: object
+          properties:
+            id:
+              type: integer
+              example: 1
+            harga_akhir:
+              type: number
+              format: float
+              example: 520000
+            created_at:
+              type: string
+              format: date-time
+            updated_at:
+              type: string
+              format: date-time
+    ProdukSingleResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: success
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/Produk'
+    ProdukListResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: success
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Produk'
+    ValidationErrorBody:
+      type: object
+      properties:
+        message:
+          type: string
+          example: The given data was invalid.
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+  responses:
+    Unauthorized:
+      description: Token Sanctum tidak ada atau tidak valid
+    NotFound:
+      description: Produk tidak ditemukan
+    ValidationError:
+      description: Validasi gagal (SKU duplikat, diskon > 80, atau diskon > 0 saat stok 0)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationErrorBody'
